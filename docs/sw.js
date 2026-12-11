@@ -3,7 +3,7 @@
    ВАЖНО: VERSION менять при каждом выпуске (вместе с util.js и version.json). */
 importScripts('shell.js');
 
-const VERSION = '1.0.0';
+const VERSION = '1.2.0';
 const CACHE = 'mp-shell-' + VERSION;
 
 function broadcast(msg) {

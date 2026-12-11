@@ -217,7 +217,7 @@ with sync_playwright() as p:
     page.click('.tab[data-t=more]'); time.sleep(0.8)
     page.screenshot(path='/tmp/s8-more.png', full_page=False)
     txt = page.inner_text('#view').lower()
-    check('«Ещё»: версия и разделы', '1.0.0' in txt and 'работа без интернета' in txt and 'резервная копия' in txt)
+    check('«Ещё»: версия и разделы', '1.2.0' in txt and 'работа без интернета' in txt and 'резервная копия' in txt)
     # резервная копия
     bk = page.evaluate('JSON.stringify(App.lib.exportBackup())')
     bkj = json.loads(bk)

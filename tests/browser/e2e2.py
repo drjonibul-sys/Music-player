@@ -174,14 +174,14 @@ with sync_playwright() as p:
     # ---------- обновление версии ----------
     def rewrite(path, a, b):
         t = open(path, encoding='utf-8').read(); assert a in t, (path, a); open(path, 'w', encoding='utf-8').write(t.replace(a, b))
-    rewrite('/tmp/site/sw.js', "const VERSION = '1.0.0'", "const VERSION = '1.0.1'")
-    rewrite('/tmp/site/util.js', "U.APP_VERSION = '1.0.0'", "U.APP_VERSION = '1.0.1'")
-    open('/tmp/site/version.json', 'w').write(json.dumps({'version': '1.0.1', 'notes': 'Тестовое обновление'}))
+    rewrite('/tmp/site/sw.js', "const VERSION = '1.2.0'", "const VERSION = '1.2.1'")
+    rewrite('/tmp/site/util.js', "U.APP_VERSION = '1.2.0'", "U.APP_VERSION = '1.2.1'")
+    open('/tmp/site/version.json', 'w').write(json.dumps({'version': '1.2.1', 'notes': 'Тестовое обновление'}))
     page.click('.tab[data-t=more]'); time.sleep(0.3)
     page.click('[data-act=upd-check]')
     page.wait_for_selector('.dlg', timeout=8000)
     dt = page.inner_text('.dlg')
-    check('найдено обновление 1.0.1 с описанием', 'Доступна версия 1.0.1' in dt and 'Тестовое обновление' in dt, dt.replace('\n', ' | '))
+    check('найдено обновление 1.2.1 с описанием', 'Доступна версия 1.2.1' in dt and 'Тестовое обновление' in dt, dt.replace('\n', ' | '))
     page.screenshot(path='/tmp/s13-update.png')
     page.click('.dlg .btn.pri')
     # ждём перезапуска страницы
@@ -194,9 +194,9 @@ with sync_playwright() as p:
     keys = page.evaluate("caches.keys()")
     ver = page.evaluate('U.APP_VERSION')
     print('    кэши после обновления:', keys)
-    check('после обновления остался только новый кэш mp-shell-1.0.1', keys == ['mp-shell-1.0.1'], str(keys))
+    check('после обновления остался только новый кэш mp-shell-1.2.1', keys == ['mp-shell-1.2.1'], str(keys))
     n = page.evaluate('App.lib.tracks.size')
-    check('в приложении новая версия 1.0.1', ver == '1.0.1', ver)
+    check('в приложении новая версия 1.2.1', ver == '1.2.1', ver)
     check('музыка и плейлисты сохранились при обновлении', n == 4 and page.evaluate('App.lib.playlists.size') >= 1, str(n))
 
     print('\nКонсоль (ошибки):')

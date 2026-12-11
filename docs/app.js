@@ -122,6 +122,10 @@
     }).then(function () {
       registerSW();
       refreshOffline();
+      // разовое перечитывание тегов у треков, добавленных прежним разбором (чинит «?????» и кодировку)
+      setTimeout(function () {
+        Lib.migrateTags().then(function (n) { if (n) { App.ui.render(); E.refreshMeta(); App.ui.toast('Данные треков обновлены: ' + n, 2600); } }).catch(function () {});
+      }, 1200);
       if (Prefs.get('autoUpdate')) setTimeout(function () { check(false); }, 2500);
       try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* */ }
     }).catch(function (err) {

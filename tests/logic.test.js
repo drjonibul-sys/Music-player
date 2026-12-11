@@ -36,6 +36,20 @@ ok('formatLabel / isHiRes', () => {
 ok('albumKey', () => { assert.equal(U.albumKey({ album: '' }), ''); assert.equal(U.albumKey({ artist: 'A', album: 'B' }), U.albumKey({ albumArtist: 'a', album: 'b' })); });
 
 // согласованность версии в трёх местах
+ok('cleanTag: «?????», кракозябры cp1251, реклама сайта', () => {
+  assert.equal(U.cleanTag('? ??????? ?? ????? [muznova.co'), '');
+  assert.equal(U.cleanTag('????????'), '');
+  assert.equal(U.cleanTag('muznova.com'), '');
+  assert.equal(U.cleanTag('Why?'), 'Why?');
+  assert.equal(U.cleanTag('\u00cd\u00e5\u00f1\u00ec\u00e5\u00ff\u00ed\u00e0'), 'Несмеяна');
+  assert.equal(U.cleanTag('Café'), 'Café');
+  assert.equal(U.cleanTag(['Pop', 'Rock']), 'Pop, Rock');
+  assert.equal(U.cleanTag([{ text: 'коммент' }]), 'коммент');
+  assert.equal(U.cleanTag('Песня - site.ru'), 'Песня');
+});
+ok('parseFilename: имя с сайтом в конце', () => {
+  assert.deepEqual(U.parseFilename('Несмеяна_-_С_Драйвом_По_Жизни_-_muznova.com.mp3'), { track: 0, artist: 'Несмеяна', title: 'С Драйвом По Жизни' });
+});
 ok('версия одна в util.js, sw.js, version.json', () => {
   const sw = fs.readFileSync(path.join(docs, 'sw.js'), 'utf8').match(/const VERSION = '([^']+)'/)[1];
   const vj = JSON.parse(fs.readFileSync(path.join(docs, 'version.json'), 'utf8')).version;

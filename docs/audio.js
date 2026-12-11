@@ -494,6 +494,7 @@
       navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist || '', album: t.album || '', artwork: art });
     } catch (e) { /* */ }
   }
+  E.refreshMeta = updateMediaSession;
   function updateSessionState() {
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = E.playing ? 'playing' : 'paused';
   }

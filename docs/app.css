@@ -184,8 +184,9 @@ select { height: 38px; border-radius: 10px; border: 1px solid var(--line); backg
 .p-f { font-size: 12px; color: var(--acc); margin-top: 6px; font-weight: 600; letter-spacing: .02em; }
 .p-seek { flex: none; margin-top: 8px; }
 .p-times { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }
-.p-ctl { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 4px 0; }
-.p-ctl .big { width: 68px; height: 68px; border-radius: 50%; border: 0; background: var(--acc); color: var(--on-acc); display: grid; place-items: center; }
+.p-ctl { flex: none; display: flex; align-items: center; justify-content: center; gap: 30px; padding: 10px 0 6px; }
+.p-ctl .tr { width: 60px; height: 60px; }
+.p-ctl .big { width: 76px; height: 76px; border-radius: 50%; border: 0; background: var(--acc); color: var(--on-acc); display: grid; place-items: center; }
 .p-ctl .big:active { opacity: .85; }
 .p-sec { flex: none; display: flex; align-items: center; justify-content: space-around; padding: 4px 0 2px; }
 
@@ -253,3 +254,22 @@ html.p-open #toast.on { transform: translate(-50%, 0); }
   #view, #tabs { max-width: 780px; margin-left: auto; margin-right: auto; width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Окно «О файле» и форма правки */
+.isec { margin: 14px 18px 4px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--ink2); font-weight: 600; }
+.ibody .info, .ebody .info { padding: 0 18px; }
+.inote { margin: 10px 18px; font-size: 13px; color: var(--ink2); line-height: 1.4; }
+.inote.warn { color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.lyr { margin: 4px 18px 8px; padding: 10px 12px; max-height: 240px; overflow-y: auto; font-size: 14px; line-height: 1.5; background: var(--bg); border-radius: 10px; -webkit-overflow-scrolling: touch; }
+.raw { margin: 12px 0 8px; }
+.raw summary { margin: 0 18px; padding: 8px 0; font-size: 14px; font-weight: 600; color: var(--acc); cursor: pointer; }
+.ntype { margin: 8px 18px 0; font-size: 12px; color: var(--ink2); font-weight: 600; }
+.ebody { padding: 4px 18px 10px; }
+.ebody.kb { padding-bottom: 45dvh; }
+.fl { display: block; margin-bottom: 4px; }
+.fl > span { display: block; font-size: 12px; color: var(--ink2); margin: 6px 2px 4px; }
+.fl3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.sheet-foot .btns { display: flex; gap: 8px; }
+.sheet-foot .btns .btn { flex: 1; justify-content: center; }
+.ebody .inote, .ibody .inote { margin-left: 2px; margin-right: 2px; }
+.ibody .inote { margin-left: 18px; margin-right: 18px; }

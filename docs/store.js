@@ -191,41 +191,61 @@
     return ext ? ext.toUpperCase() : 'AUDIO';
   }
 
-  /* Добавление одного файла. Возвращает 'added' | 'dup' | 'quota' | 'error' */
-  var idSeq = 0;
-  async function addFile(file, rel, folderCovers) {
-    var key = U.trackKey(file.name, file.size);
-    if (Lib.keys.has(key)) return 'dup';
+  var TAGS_VER = 2; // версия разбора тегов (поднимать при улучшении разбора — треки перечитаются сами)
+
+  /* Чтение тегов: возвращает {fields (текст), tech (техданные), md}. Мусор («?????») и кракозябры cp1251 чистятся. */
+  function first(v) { return Array.isArray(v) ? v[0] : v; }
+  async function readTags(file, opts) {
     var md = null;
-    try { md = await window.MM.parseBlob(file, { duration: true }); } catch (e) { md = null; }
+    try { md = await window.MM.parseBlob(file, opts || { duration: true }); } catch (e) { md = null; }
     var c = md ? md.common : {}, f = md ? md.format : {};
     var fn = U.parseFilename(file.name);
-    var id = U.uid() + (idSeq++).toString(36);
-    var folder = U.folderOf(rel || file.webkitRelativePath || '');
-    var t = {
-      id: id, key: key, file: file.name,
-      title: String(c.title || fn.title || file.name).trim(),
-      artist: String(c.artist || c.albumArtist || c.albumartist || fn.artist || '').trim(),
-      album: String(c.album || '').trim(),
-      albumArtist: String(c.albumArtist || c.albumartist || '').trim(),
-      trackNo: c.trackNumber || (c.track && c.track.no) || fn.track || 0,
-      discNo: c.discNumber || (c.disk && c.disk.no) || 0,
-      year: c.year || 0,
-      genre: ((c.genres || c.genre || [])[0]) || '',
+    var clean = U.cleanTag;
+    var albArt = clean(c.albumArtist || c.albumartist);
+    var yr = parseInt(c.year || (c.date && String(c.date).slice(0, 4)), 10) || 0;
+    var fields = {
+      title: clean(c.title) || fn.title || String(file.name).replace(/\.[A-Za-z0-9]+$/, ''),
+      artist: clean(c.artist) || albArt || fn.artist || '',
+      album: clean(c.album),
+      albumArtist: albArt,
+      trackNo: (c.trackNumber || (c.track && c.track.no) || fn.track || 0) | 0,
+      discNo: (c.discNumber || (c.disk && c.disk.no) || 0) | 0,
+      year: yr,
+      genre: clean(c.genres || c.genre),
+      composer: clean(c.composer),
+      comment: clean(c.comments || c.comment)
+    };
+    var tech = {
       duration: f.duration || 0,
-      size: file.size, ext: U.extOf(file.name),
       codec: codecLabel(f, file.name),
       lossless: !!f.lossless,
       bitDepth: f.bitsPerSample || 0,
       sampleRate: f.sampleRate || 0,
       bitrate: f.bitrate || 0,
+      rgTrack: dbOf(c.replayGainTrackGain || c.replaygain_track_gain),
+      rgAlbum: dbOf(c.replayGainAlbumGain || c.replaygain_album_gain)
+    };
+    return { fields: fields, tech: tech, md: md, common: c };
+  }
+
+  /* Добавление одного файла. Возвращает 'added' | 'dup' | 'quota' | 'error' */
+  var idSeq = 0;
+  async function addFile(file, rel, folderCovers) {
+    var key = U.trackKey(file.name, file.size);
+    if (Lib.keys.has(key)) return 'dup';
+    var rd = await readTags(file, { duration: true });
+    var c = rd.common;
+    var id = U.uid() + (idSeq++).toString(36);
+    var folder = U.folderOf(rel || file.webkitRelativePath || '');
+    var t = {
+      id: id, key: key, file: file.name, tv: TAGS_VER, edited: false,
+      size: file.size, ext: U.extOf(file.name),
       folder: folder,
       addedAt: Date.now(),
       fav: false, favAt: 0, plays: 0, lastPlayed: 0,
-      rgTrack: dbOf(c.replayGainTrackGain || c.replaygain_track_gain),
-      rgAlbum: dbOf(c.replayGainAlbumGain || c.replaygain_album_gain),
       coverKey: ''
     };
+    Object.assign(t, rd.fields, rd.tech);
     var ck = U.albumKey(t) || ('T' + id);
     var newCover = null;
     if (!Lib.covers.has(ck)) {
@@ -282,6 +302,79 @@
     var t = Lib.tracks.get(id);
     if (!t || !isFinite(d) || d <= 0 || Math.abs((t.duration || 0) - d) < 1) return;
     t.duration = d; bump(); Lib.put(t).catch(function () {});
+  };
+
+  /* ---------- Правка данных трека (хранится в плеере; сам файл не меняется) ---------- */
+  var TXT_FIELDS = ['title', 'artist', 'album', 'albumArtist', 'genre', 'composer', 'comment'];
+  var NUM_FIELDS = ['trackNo', 'discNo', 'year'];
+  Lib.EDIT_FIELDS = TXT_FIELDS.concat(NUM_FIELDS);
+
+  Lib.updateTrack = async function (id, f, edited) {
+    var t = Lib.tracks.get(id); if (!t) return null;
+    var oldCk = t.coverKey;
+    TXT_FIELDS.forEach(function (k) { if (f[k] != null) t[k] = String(f[k]).replace(/\s+/g, ' ').trim(); });
+    NUM_FIELDS.forEach(function (k) { if (f[k] != null) t[k] = Math.max(0, parseInt(f[k], 10) || 0); });
+    if (!t.title) t.title = U.parseFilename(t.file).title || t.file;
+    t.edited = !!edited;
+    t.tv = TAGS_VER;
+    // обложка привязана к ключу «исполнитель альбома + альбом»: при смене альбома переносим её
+    var ck = U.albumKey(t) || ('T' + id), putCover = null, dropOld = false;
+    if (oldCk && oldCk !== ck) {
+      var cv = Lib.covers.get(oldCk);
+      if (Lib.covers.has(ck)) t.coverKey = ck;
+      else if (cv) { putCover = cv; t.coverKey = ck; }
+      else t.coverKey = '';
+      var used = false;
+      Lib.tracks.forEach(function (x) { if (x.id !== id && x.coverKey === oldCk) used = true; });
+      dropOld = !used;
+    } else if (!oldCk && Lib.covers.has(ck)) t.coverKey = ck;
+    await tx(['tracks', 'covers'], 'readwrite', function (x) {
+      x.objectStore('tracks').put(t);
+      if (putCover) x.objectStore('covers').put(putCover, ck);
+      if (dropOld) x.objectStore('covers').delete(oldCk);
+    });
+    if (putCover) Lib.covers.set(ck, putCover);
+    if (dropOld) { Lib.covers.delete(oldCk); dropCoverUrl(oldCk); }
+    bump();
+    return t;
+  };
+
+  /* Вернуть данные трека к тегам из файла (с очисткой мусора) */
+  Lib.resetTags = async function (id) {
+    var t = Lib.tracks.get(id); if (!t) return null;
+    var blob = await Lib.getBlob(id); if (!blob) return null;
+    var rd = await readTags(new File([blob], t.file, { type: blob.type }), { duration: false });
+    await Lib.updateTrack(id, rd.fields, false);
+    return Lib.tracks.get(id);
+  };
+
+  /* Разовое фоновое перечитывание тегов у треков, добавленных старой версией разбора (не трогает правки пользователя) */
+  Lib.migrateTags = async function () {
+    var ids = [];
+    Lib.tracks.forEach(function (t) { if (!t.edited && (t.tv || 0) < TAGS_VER) ids.push(t.id); });
+    var n = 0;
+    for (var i = 0; i < ids.length; i++) {
+      var t = Lib.tracks.get(ids[i]); if (!t) continue;
+      try {
+        var blob = await Lib.getBlob(t.id);
+        if (blob) {
+          var rd = await readTags(new File([blob], t.file, { type: blob.type }), { duration: false });
+          var before = [t.title, t.artist, t.album, t.genre].join('|');
+          await Lib.updateTrack(t.id, rd.fields, false);
+          if (before !== [t.title, t.artist, t.album, t.genre].join('|')) n++;
+        }
+      } catch (e) { t.tv = TAGS_VER; Lib.put(t).catch(function () {}); }
+      await new Promise(function (r) { setTimeout(r, 20); });
+    }
+    return n;
+  };
+
+  /* Полные данные файла для окна «О файле»: общие теги, формат и «сырые» теги контейнера */
+  Lib.inspect = async function (id) {
+    var t = Lib.tracks.get(id); if (!t) return null;
+    var blob = await Lib.getBlob(id); if (!blob) return null;
+    var md = await window.MM.parseBlob(new File([blob], t.file, { type: blob.type }), { duration: true, skipCovers: true });
+    return md;
   };
 
   Lib.setFav = function (id, on) {
@@ -474,6 +567,9 @@
     return {
       app: 'muzyka', format: 1, version: U.APP_VERSION, created: new Date().toISOString(),
       favorites: Lib.favIds().map(keyOf).filter(Boolean),
+      edits: Array.from(Lib.tracks.values()).filter(function (t) { return t.edited; }).map(function (t) {
+        var o = { key: t.key }; Lib.EDIT_FIELDS.forEach(function (k) { o[k] = t[k]; }); return o;
+      }),
       playlists: Array.from(Lib.playlists.values()).map(function (pl) {
         return { name: pl.name, keys: pl.ids.map(keyOf).filter(Boolean) };
       }),
@@ -485,7 +581,13 @@
     if (!data || data.app !== 'muzyka' || !Array.isArray(data.favorites) || !Array.isArray(data.playlists)) throw new Error('bad');
     var byKey = new Map();
     Lib.tracks.forEach(function (t) { byKey.set(t.key, t); });
-    var favs = 0, miss = 0, pls = 0;
+    var favs = 0, miss = 0, pls = 0, eds = 0;
+    if (Array.isArray(data.edits)) {
+      for (var e0 = 0; e0 < data.edits.length; e0++) {
+        var ed = data.edits[e0], te = ed && byKey.get(ed.key);
+        if (te) { await Lib.updateTrack(te.id, ed, true); eds++; }
+      }
+    }
     for (var i = 0; i < data.favorites.length; i++) {
       var t = byKey.get(data.favorites[i]);
       if (t) { if (!t.fav) { t.fav = true; t.favAt = Date.now() - i; await Lib.put(t); } favs++; } else miss++;
@@ -509,7 +611,7 @@
       ['gapless', 'crossfade', 'rg', 'theme'].forEach(function (k) { if (s[k] !== undefined) Prefs.set(k, s[k]); });
     }
     bump();
-    return { favs: favs, pls: pls, miss: miss };
+    return { favs: favs, pls: pls, miss: miss, edits: eds };
   };
 
   App.util = { open: open, tx: tx };

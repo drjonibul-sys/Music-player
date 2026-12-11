@@ -35,6 +35,7 @@
     trash: ['s', '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'],
     x: ['s', '<path d="M6 6l12 12M18 6L6 18"/>'],
     info: ['s', '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>'],
+    edit: ['s', '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'],
     up: ['s', '<path d="M5 15l7-7 7 7"/>'],
     clock: ['s', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
     check: ['s', '<path d="M5 12l5 5 9-10"/>']
@@ -461,12 +462,12 @@
       '<div class="p-info"><div class="p-t">' + esc(t.title) + '</div><div class="p-a">' + esc(t.artist || 'Неизвестный исполнитель') + (t.album ? ' — ' + esc(t.album) : '') + '</div>' +
       '<div class="p-f">' + esc(U.formatLabel(t)) + (U.isHiRes(t) ? ' <span class="badge hi">Hi-Res</span>' : '') + '</div></div>' +
       '<div class="p-seek"><input type="range" id="seek" class="rng" min="0" max="1000" step="1" value="0" aria-label="Перемотка"><div class="p-times"><span id="t-cur">0:00</span><span id="t-dur">' + U.fmtTime(dur) + '</span></div></div>' +
-      '<div class="p-ctl"><button class="ib sm2' + (E.shuffle ? ' act' : '') + '" data-act="shuffle" aria-label="Перемешать">' + ic('shuffle', 24) + '</button>' +
-      '<button class="ib" data-act="prev" aria-label="Предыдущий">' + ic('prev', 34) + '</button>' +
-      '<button class="big" data-act="toggle" aria-label="' + (E.playing ? 'Пауза' : 'Играть') + '">' + ic(E.playing ? 'pause' : 'play', 34) + '</button>' +
-      '<button class="ib" data-act="next" aria-label="Следующий">' + ic('next', 34) + '</button>' +
-      '<button class="ib sm2' + (E.repeat !== 'off' ? ' act' : '') + '" data-act="repeat" aria-label="Повтор">' + ic(rep, 24) + '</button></div>' +
-      '<div class="p-sec"><button class="ib' + (t.fav ? ' fav' : '') + '" data-act="fav-cur" aria-label="Избранное">' + ic(t.fav ? 'heartf' : 'heart', 26) + '</button>' +
+      '<div class="p-ctl"><button class="ib tr" data-act="prev" aria-label="Предыдущий">' + ic('prev', 40) + '</button>' +
+      '<button class="big" data-act="toggle" aria-label="' + (E.playing ? 'Пауза' : 'Играть') + '">' + ic(E.playing ? 'pause' : 'play', 38) + '</button>' +
+      '<button class="ib tr" data-act="next" aria-label="Следующий">' + ic('next', 40) + '</button></div>' +
+      '<div class="p-sec"><button class="ib' + (E.shuffle ? ' act' : '') + '" data-act="shuffle" aria-label="Перемешать">' + ic('shuffle', 24) + '</button>' +
+      '<button class="ib' + (E.repeat !== 'off' ? ' act' : '') + '" data-act="repeat" aria-label="Повтор">' + ic(rep, 24) + '</button>' +
+      '<button class="ib' + (t.fav ? ' fav' : '') + '" data-act="fav-cur" aria-label="Избранное">' + ic(t.fav ? 'heartf' : 'heart', 26) + '</button>' +
       '<button class="ib" data-act="p-eq" aria-label="Эквалайзер">' + ic('eq', 26) + '</button>' +
       '<button class="ib' + (E.sleep ? ' act' : '') + '" data-act="sleep" aria-label="Таймер сна">' + ic('timer', 26) + '</button>' +
       '<button class="ib" data-act="queue" aria-label="Очередь">' + ic('queue', 26) + '</button></div>';
@@ -527,6 +528,7 @@
     items.push({ hr: 1 });
     if (t.album) items.push({ id: 'alb', label: 'Перейти к альбому', icon: 'albums' });
     items.push({ id: 'art', label: 'Перейти к исполнителю', icon: 'user' });
+    items.push({ id: 'edit', label: 'Изменить данные', icon: 'edit' });
     items.push({ id: 'info', label: 'О файле', icon: 'info' });
     items.push({ id: 'del', label: 'Удалить из плеера', icon: 'trash', danger: true });
     return sheet(t.title, items).then(function (a) {
@@ -542,21 +544,151 @@
       else if (a === 'rm') { var p2 = Lib.playlists.get(ctx.id); Lib.removeFromPlaylist(ctx.id, p2.ids.indexOf(id)).then(function () { render(); }); }
       else if (a === 'alb') { closePlayer(); goto({ t: 'album', k: U.albumKey(t) }); }
       else if (a === 'art') { closePlayer(); goto({ t: 'artist', k: t.artist || 'Неизвестный исполнитель' }); }
+      else if (a === 'edit') { editTrack(id); }
       else if (a === 'info') { showInfo(t); }
       else if (a === 'del') { deleteTracks([id]); }
     });
   }
 
+  /* ---------- «О файле»: все данные и теги ---------- */
+  var COMMON_SKIP = { title: 1, artist: 1, artists: 1, album: 1, albumArtist: 1, albumartist: 1, trackNumber: 1, track: 1, discNumber: 1, disk: 1, year: 1, genres: 1, genre: 1, composer: 1, comments: 1, comment: 1, picture: 1, customTags: 1, lyrics: 1 };
+  var COMMON_LABELS = {
+    date: 'Дата', originaldate: 'Дата оригинала', originalyear: 'Год оригинала', releasedate: 'Дата выпуска', lyricist: 'Автор текста', writer: 'Автор', conductor: 'Дирижёр',
+    remixer: 'Ремикс', arranger: 'Аранжировка', engineer: 'Звукорежиссёр', producer: 'Продюсер', djmixer: 'DJ-микс', mixer: 'Сведение', technician: 'Техник', label: 'Лейбл',
+    grouping: 'Группа', subtitle: 'Подзаголовок', description: 'Описание', bpm: 'Темп (BPM)', key: 'Тональность', mood: 'Настроение', language: 'Язык', copyright: 'Авторские права',
+    license: 'Лицензия', isrc: 'ISRC', barcode: 'Штрихкод', catalognumber: 'Каталожный номер', media: 'Носитель', releasecountry: 'Страна выпуска', releasestatus: 'Статус выпуска',
+    releasetype: 'Тип выпуска', work: 'Произведение', movement: 'Часть', movementIndex: 'Номер части', movementTotal: 'Всего частей', encodedby: 'Кодировал', encodersettings: 'Настройки кодировщика',
+    encoderSettings: 'Настройки кодировщика', originalalbum: 'Оригинальный альбом', originalartist: 'Оригинальный исполнитель', compilation: 'Сборник', totaltracks: 'Всего треков', totaldiscs: 'Всего дисков',
+    titlesort: 'Название (для сортировки)', artistsort: 'Исполнитель (для сортировки)', albumsort: 'Альбом (для сортировки)', albumartistsort: 'Исп. альбома (для сортировки)', composersort: 'Композитор (для сортировки)',
+    website: 'Сайт', gapless: 'Без пауз', rating: 'Рейтинг', podcast: 'Подкаст', category: 'Категория', show: 'Передача', showMovement: 'Часть передачи', averageLevel: 'Средний уровень', peakLevel: 'Пиковый уровень',
+    replayGainTrackGain: 'ReplayGain (трек)', replayGainTrackPeak: 'ReplayGain пик (трек)', replayGainAlbumGain: 'ReplayGain (альбом)', replayGainAlbumPeak: 'ReplayGain пик (альбом)', replayGainUndo: 'ReplayGain отмена',
+    musicbrainz_recordingid: 'MusicBrainz: запись', musicbrainz_trackid: 'MusicBrainz: трек', musicbrainz_albumid: 'MusicBrainz: альбом', musicbrainz_artistid: 'MusicBrainz: исполнитель', musicbrainz_releasegroupid: 'MusicBrainz: группа выпусков',
+    musicbrainz_workid: 'MusicBrainz: произведение', musicbrainz_albumartistid: 'MusicBrainz: исп. альбома', musicip_puid: 'MusicIP PUID', musicip_fingerprint: 'MusicIP отпечаток', acoustid_id: 'AcoustID', acoustid_fingerprint: 'AcoustID отпечаток',
+    discogs_release_id: 'Discogs: выпуск', discogs_artist_id: 'Discogs: исполнитель', discogs_label_id: 'Discogs: лейбл', discogs_master_release_id: 'Discogs: мастер', discogs_votes: 'Discogs: голоса', discogs_rating: 'Discogs: рейтинг', artists: 'Исполнители'
+  };
+  var NATIVE_SKIP = /^(APIC|PIC|covr|METADATA_BLOCK_PICTURE|GEOB|PRIV|Cover Art)/i;
+
+  function fmtVal(v, depth) {
+    depth = depth || 0;
+    if (v == null || v === '') return '';
+    if (typeof v === 'boolean') return v ? 'Да' : 'Нет';
+    if (typeof v === 'number') return String(v);
+    if (typeof v === 'string') { var x = U.fixMojibake(v.replace(/\u0000/g, ' ').trim()); return x.length > 700 ? x.slice(0, 700) + '…' : x; }
+    if (v instanceof Date) return v.toLocaleDateString('ru-RU');
+    if (Array.isArray(v)) return v.map(function (z) { return fmtVal(z, depth + 1); }).filter(Boolean).join(', ');
+    if (v instanceof Uint8Array || (typeof ArrayBuffer !== 'undefined' && v instanceof ArrayBuffer)) return '(двоичные данные, ' + U.fmtBytes(v.byteLength) + ')';
+    if (typeof v === 'object') {
+      if (v.text != null) return fmtVal(v.text, depth + 1);
+      if (v.dB != null && isFinite(v.dB)) return (+v.dB).toFixed(2).replace('.', ',') + ' дБ';
+      if (v.no != null || v.of != null) return (v.no || '—') + (v.of ? ' из ' + v.of : '');
+      if (v.name != null && v.value != null) return v.name + ': ' + fmtVal(v.value, depth + 1);
+      if (v.description != null && v.value != null) return v.description + ': ' + fmtVal(v.value, depth + 1);
+      if (v.value != null) return fmtVal(v.value, depth + 1);
+      try { var j = JSON.stringify(v); return j.length > 300 ? j.slice(0, 300) + '…' : j; } catch (e) { return ''; }
+    }
+    return String(v);
+  }
+
+  function irow(l, v) { return (v == null || v === '') ? '' : '<div class="ir"><span>' + esc(l) + '</span><b>' + esc(String(v)) + '</b></div>'; }
+  function isec(title, rows) { return rows ? '<div class="isec">' + esc(title) + '</div><div class="info">' + rows + '</div>' : ''; }
+
   function showInfo(t) {
-    var rg = Prefs.get('rg');
-    function r(l, v) { return v ? '<div class="ir"><span>' + l + '</span><b>' + esc(v) + '</b></div>' : ''; }
-    dialog({
-      title: 'О файле', cancel: false, ok: 'Закрыть',
-      text: '<div class="info">' + r('Файл', t.file) + r('Формат', U.formatLabel(t)) + r('Размер', U.fmtBytes(t.size)) + r('Длительность', U.fmtTime(t.duration)) +
-        r('Папка', t.folder) + r('Жанр', t.genre) + r('Год', t.year ? String(t.year) : '') +
-        r('ReplayGain (трек)', t.rgTrack != null ? t.rgTrack.toFixed(2).replace('.', ',') + ' дБ' : '') +
-        r('ReplayGain (альбом)', t.rgAlbum != null ? t.rgAlbum.toFixed(2).replace('.', ',') + ' дБ' : '') +
-        r('Воспроизведений', t.plays ? String(t.plays) : '') + '</div>'
+    var rg = function (v) { return v != null ? (+v).toFixed(2).replace('.', ',') + ' дБ' : ''; };
+    var main = irow('Название', t.title) + irow('Исполнитель', t.artist) + irow('Альбом', t.album) + irow('Исполнитель альбома', t.albumArtist) +
+      irow('Трек №', t.trackNo ? String(t.trackNo) : '') + irow('Диск №', t.discNo ? String(t.discNo) : '') + irow('Год', t.year ? String(t.year) : '') +
+      irow('Жанр', t.genre) + irow('Композитор', t.composer) + irow('Комментарий', t.comment);
+    var file = irow('Файл', t.file) + irow('Размер', U.fmtBytes(t.size)) + irow('Папка', t.folder) +
+      irow('Добавлен', t.addedAt ? new Date(t.addedAt).toLocaleDateString('ru-RU') : '') + irow('Воспроизведений', t.plays ? String(t.plays) : '') +
+      irow('Последнее воспроизведение', t.lastPlayed ? new Date(t.lastPlayed).toLocaleDateString('ru-RU') + ' ' + new Date(t.lastPlayed).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '') +
+      irow('Данные изменены вручную', t.edited ? 'Да' : '');
+    var snd = irow('Формат', U.formatLabel(t)) + irow('Длительность', U.fmtTime(t.duration)) +
+      irow('ReplayGain (трек)', rg(t.rgTrack)) + irow('ReplayGain (альбом)', rg(t.rgAlbum));
+    var el = showLayer('<div class="back" data-act="layer-close"></div><div class="sheet"><div class="grab"></div><h3>' + esc(t.title) + '</h3>' +
+      '<div class="sheet-body ibody">' + isec('Основное', main) + '<div id="i-snd">' + isec('Звук', snd) + '</div>' + isec('Файл', file) +
+      '<div id="i-more"><div class="inote">Читаю теги файла…</div></div></div>' +
+      '<div class="sheet-foot"><div class="btns"><button class="btn pri" data-i="edit">' + ic('edit', 18) + '<span>Изменить</span></button><button class="btn" data-i="close">Закрыть</button></div></div></div>');
+    el.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-i]'); if (!b) return;
+      el.close();
+      if (b.dataset.i === 'edit') editTrack(t.id);
+    });
+    Lib.inspect(t.id).then(function (md) {
+      var box = $('#i-more', el); if (!box || !md) { if (box) box.innerHTML = ''; return; }
+      var c = md.common || {}, f = md.format || {}, html = '';
+      // звук
+      var ch = f.numberOfChannels, chs = ch === 1 ? 'Моно' : ch === 2 ? 'Стерео' : ch ? ch + ' канала(ов)' : '';
+      var tech = irow('Контейнер', f.container) + irow('Кодек', [f.codec, f.codecProfile].filter(Boolean).join(' · ')) +
+        irow('Битрейт', f.bitrate ? Math.round(f.bitrate / 1000) + ' кбит/с' : '') + irow('Частота дискретизации', f.sampleRate ? f.sampleRate.toLocaleString('ru-RU') + ' Гц' : '') +
+        irow('Разрядность', f.bitsPerSample ? f.bitsPerSample + ' бит' : '') + irow('Каналы', chs) + irow('Без потерь', f.lossless != null ? (f.lossless ? 'Да' : 'Нет') : '') +
+        irow('Кодировщик', fmtVal(c.encodersettings || c.encoderSettings || f.tool)) + irow('Типы тегов', (f.tagTypes || []).join(', '));
+      var snd = $('#i-snd', el); if (snd) snd.insertAdjacentHTML('beforeend', isec('Технические данные', tech));
+      // повреждённые теги
+      var bad = ['title', 'artist', 'album'].some(function (k) { var v = c[k]; return v && !U.cleanTag(v) && U.isJunkTag(v) && /[?�]/.test(String(v)); });
+      if (bad) html += '<div class="inote warn">В файле название и исполнитель записаны знаками «?» — кириллица потеряна при создании файла. Плеер взял данные из имени файла. Исправить: кнопка «Изменить».</div>';
+      // прочие теги
+      var rows = '';
+      Object.keys(c).forEach(function (k) {
+        if (COMMON_SKIP[k]) return;
+        var v = fmtVal(c[k]); if (v) rows += irow(COMMON_LABELS[k] || k, v);
+      });
+      html += isec('Другие теги файла', rows);
+      // слова
+      var lyr = c.lyrics ? fmtVal(c.lyrics) : '';
+      if (lyr) html += '<div class="isec">Текст песни</div><div class="lyr">' + esc(lyr).replace(/\n/g, '<br>') + '</div>';
+      // «сырые» теги
+      var nat = md.native || {}, nrows = '';
+      Object.keys(nat).forEach(function (tt) {
+        var list = (nat[tt] || []).filter(function (x) { return !NATIVE_SKIP.test(String(x.id)); });
+        if (!list.length) return;
+        nrows += '<div class="ntype">' + esc(tt) + '</div>' + list.map(function (x) { var v = fmtVal(x.value); return v ? irow(String(x.id), v) : ''; }).join('');
+      });
+      if (nrows) html += '<details class="raw"><summary>Все теги в файле</summary><div class="info">' + nrows + '</div></details>';
+      box.innerHTML = html;
+    }).catch(function () { var box = $('#i-more', el); if (box) box.innerHTML = '<div class="inote">Не удалось прочитать теги файла.</div>'; });
+  }
+
+  /* ---------- Изменение данных трека ---------- */
+  function editTrack(id) {
+    var t = Lib.tracks.get(id); if (!t) return;
+    var F = [
+      ['title', 'Название', 'text', 200], ['artist', 'Исполнитель', 'text', 200], ['album', 'Альбом', 'text', 200], ['albumArtist', 'Исполнитель альбома', 'text', 200],
+      ['genre', 'Жанр', 'text', 80], ['composer', 'Композитор', 'text', 200]
+    ];
+    var N = [['year', 'Год'], ['trackNo', 'Трек №'], ['discNo', 'Диск №']];
+    function fld(k, l, type, max) { return '<label class="fl"><span>' + l + '</span><input class="field" data-k="' + k + '" type="text" maxlength="' + max + '" autocomplete="off" value="' + esc(t[k] || '') + '"></label>'; }
+    var html = '<div class="back" data-act="layer-close"></div><div class="sheet"><div class="grab"></div><h3>Изменить данные</h3><div class="sheet-body ebody">' +
+      F.slice(0, 4).map(function (x) { return fld(x[0], x[1], x[2], x[3]); }).join('') +
+      '<div class="fl3">' + N.map(function (x) { return '<label class="fl"><span>' + x[1] + '</span><input class="field" data-k="' + x[0] + '" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" value="' + (t[x[0]] ? t[x[0]] : '') + '"></label>'; }).join('') + '</div>' +
+      F.slice(4).map(function (x) { return fld(x[0], x[1], x[2], x[3]); }).join('') +
+      '<label class="fl"><span>Комментарий</span><input class="field" data-k="comment" type="text" maxlength="500" autocomplete="off" value="' + esc(t.comment || '') + '"></label>' +
+      '<div class="inote">Изменения хранятся в плеере, сам файл не меняется. Они войдут в резервную копию.</div></div>' +
+      '<div class="sheet-foot"><div class="btns"><button class="btn pri" data-e="save">Сохранить</button><button class="btn" data-e="reset">Из файла</button><button class="btn" data-e="cancel">Отмена</button></div></div></div>';
+    var el = showLayer(html);
+    var body = $('.sheet-body', el);
+    el.addEventListener('focusin', function (e) {
+      if (e.target.tagName !== 'INPUT') return;
+      body.classList.add('kb');
+      var inp = e.target; setTimeout(function () { try { inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) { /* */ } }, 320);
+    });
+    el.addEventListener('focusout', function () { setTimeout(function () { if (!el.contains(document.activeElement) || document.activeElement.tagName !== 'INPUT') body.classList.remove('kb'); }, 120); });
+    function done() { render(); if (S.playerOpen) renderPlayer(); E.refreshMeta(); }
+    el.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-e]'); if (!b) return;
+      var a = b.dataset.e;
+      if (a === 'cancel') { el.close(); return; }
+      if (a === 'save') {
+        var f = {};
+        el.querySelectorAll('input[data-k]').forEach(function (i) { f[i.dataset.k] = i.value; });
+        el.close();
+        Lib.updateTrack(id, f, true).then(function () { toast('Данные сохранены'); done(); });
+      }
+      if (a === 'reset') {
+        dialog({ title: 'Вернуть данные из файла?', text: 'Ваши правки этого трека будут заменены тегами из файла (а если они пустые или повреждены — данными из имени файла).', ok: 'Вернуть' }).then(function (ok) {
+          if (!ok) return;
+          el.close();
+          Lib.resetTags(id).then(function () { toast('Данные возвращены'); done(); });
+        });
+      }
     });
   }
 
@@ -820,7 +952,7 @@
       if (!f) return;
       f.text().then(function (s) { return Lib.importBackup(JSON.parse(s)); }).then(function (r) {
         render(); E.applyEQ(); applyTheme();
-        dialog({ title: 'Копия восстановлена', text: 'Избранное: ' + r.favs + '. Плейлистов: ' + r.pls + '.' + (r.miss ? '<br>Не найдено треков: ' + r.miss + ' (сначала добавьте эти файлы).' : ''), cancel: false, ok: 'Закрыть' });
+        dialog({ title: 'Копия восстановлена', text: 'Избранное: ' + r.favs + '. Плейлистов: ' + r.pls + '.' + (r.edits ? ' Правок данных треков: ' + r.edits + '.' : '') + (r.miss ? '<br>Не найдено треков: ' + r.miss + ' (сначала добавьте эти файлы).' : ''), cancel: false, ok: 'Закрыть' });
       }).catch(function () { dialog({ title: 'Не удалось прочитать копию', text: 'Выберите файл, сохранённый в этом плеере.', cancel: false, ok: 'Закрыть' }); });
     }
   }

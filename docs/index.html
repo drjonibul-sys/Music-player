@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Музыка — офлайн-плеер</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Музыка">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#F8F4F6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1E1B22" media="(prefers-color-scheme: dark)">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+<script>
+  /* тема до отрисовки, чтобы не было вспышки */
+  try { var p = JSON.parse(localStorage.getItem('mp.prefs.v1') || '{}'); if (p.theme === 'dark' || p.theme === 'light') document.documentElement.dataset.theme = p.theme; } catch (e) {}
+</script>
+</head>
+<body>
+<div id="app">
+  <main id="view" aria-live="polite"></main>
+  <div id="mini"></div>
+  <nav id="tabs" aria-label="Разделы"></nav>
+  <section id="player" aria-hidden="true" aria-label="Плеер"></section>
+  <div id="layer"></div>
+  <div id="toast" role="status"></div>
+</div>
+
+<!-- Выбор файлов: label for=… открывает системный выбор без участия скрипта (так надёжнее на iOS) -->
+<input type="file" id="in-files" class="off-screen" multiple accept="audio/*,.flac,.mp3,.m4a,.aac,.alac,.wav,.aif,.aiff,.caf,.mp4">
+<input type="file" id="in-folder" class="off-screen" multiple webkitdirectory>
+<input type="file" id="in-any" class="off-screen" multiple>
+<input type="file" id="in-backup" class="off-screen" accept="application/json,.json">
+
+<script src="shell.js"></script>
+<script defer src="util.js"></script>
+<script defer src="vendor/mm.js"></script>
+<script defer src="store.js"></script>
+<script defer src="audio.js"></script>
+<script defer src="ui.js"></script>
+<script defer src="app.js"></script>
+</body>
+</html>
